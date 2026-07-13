@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>claudex — Claude Code에서 GPT-5.6 Sol 쓰기</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --text: #1a1d21; --muted: #6b7280;
+    --accent: #2563eb; --accent-soft: #dbeafe; --done: #16a34a; --done-soft: #dcfce7;
+    --border: #e5e7eb; --verify: #b45309; --verify-soft: #fef3c7; --shadow: 0 1px 3px rgba(0,0,0,.08);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #111417; --card: #1b1f24; --text: #e8eaed; --muted: #9aa2ad;
+      --accent: #60a5fa; --accent-soft: #1e3a5f; --done: #4ade80; --done-soft: #14532d;
+      --border: #2d333b; --verify: #fbbf24; --verify-soft: #4a3608; --shadow: 0 1px 3px rgba(0,0,0,.4);
+    }
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Segoe UI", sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.6;
+    max-width: 720px; margin: 0 auto; padding: 24px 16px 80px;
+    font-size: 17px;
+  }
+  header { position: sticky; top: 0; background: var(--bg); padding: 12px 0 16px; z-index: 10; }
+  h1 { font-size: 1.75rem; margin-bottom: 4px; }
+  .intro { color: var(--muted); font-size: .95rem; margin-bottom: 12px; }
+  .progress-wrap { background: var(--border); border-radius: 99px; height: 10px; overflow: hidden; }
+  .progress-bar { background: var(--done); height: 100%; width: 100%; transform: scaleX(0); transform-origin: left; transition: transform .3s; border-radius: 99px; }
+  .progress-label { font-size: .85rem; color: var(--muted); margin-top: 6px; display: flex; justify-content: space-between; }
+  .reset-btn { background: none; border: none; color: var(--muted); cursor: pointer; font-size: .85rem; text-decoration: underline; }
+
+  section { margin-top: 28px; }
+  .section-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 4px; }
+  .section-head h2 { font-size: 1.2rem; }
+  .section-count { font-size: .85rem; color: var(--muted); }
+  .section-why {
+    font-size: .9rem; color: var(--muted); margin-bottom: 10px; cursor: pointer;
+  }
+  .section-why summary { cursor: pointer; user-select: none; }
+  .section-why p { padding: 8px 0 0 16px; }
+
+  .step {
+    background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+    padding: 14px 16px; margin-bottom: 10px; box-shadow: var(--shadow);
+    display: flex; gap: 14px; align-items: flex-start; transition: opacity .2s;
+  }
+  .step.done { opacity: .55; }
+  .step.done .step-text { text-decoration: line-through; color: var(--muted); }
+  .checkbox {
+    flex-shrink: 0; width: 30px; height: 30px; border: 2.5px solid var(--accent);
+    border-radius: 9px; cursor: pointer; background: none; margin-top: 2px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 20px; color: transparent; transition: all .15s;
+  }
+  .step.done .checkbox { background: var(--done); border-color: var(--done); color: #fff; }
+  .step-body { flex: 1; min-width: 0; }
+  .step-text { font-weight: 600; }
+  .step-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .link-btn, .copy-btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    border-radius: 10px; padding: 8px 14px; font-size: .92rem; cursor: pointer;
+    border: none; font-family: inherit; text-decoration: none; max-width: 100%;
+  }
+  .link-btn { background: var(--accent); color: #fff; font-weight: 600; }
+  .link-btn:hover { filter: brightness(1.1); }
+  .copy-btn { background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent); }
+  .copy-btn .val {
+    font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: .85rem;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 260px;
+  }
+  .copy-btn.copied { background: var(--done-soft); color: var(--done); border-color: var(--done); }
+  .step-detail { margin-top: 10px; font-size: .9rem; color: var(--muted); }
+  .step-detail summary { cursor: pointer; user-select: none; }
+  .step-detail div { padding: 8px 0 0 16px; white-space: pre-line; }
+  .verify {
+    margin-top: 10px; background: var(--verify-soft); color: var(--verify);
+    border-radius: 10px; padding: 8px 12px; font-size: .9rem; font-weight: 600;
+  }
+  .verify::before { content: "✓ 확인: "; }
+  .all-done {
+    display: none; text-align: center; margin-top: 36px; padding: 24px;
+    background: var(--done-soft); color: var(--done); border-radius: 16px;
+    font-size: 1.3rem; font-weight: 700;
+  }
+  .all-done.show { display: block; }
+</style>
+</head>
+<body>
+<header>
+  <h1>claudex — Claude Code에서 GPT-5.6 Sol 쓰기</h1>
+  <p class="intro" id="intro"></p>
+  <div class="progress-wrap"><div class="progress-bar" id="bar"></div></div>
+  <div class="progress-label">
+    <span id="count"></span>
+    <button class="reset-btn" onclick="resetAll()">처음부터 다시</button>
+  </div>
+</header>
+<main id="main"></main>
+<div class="all-done" id="allDone">🎉 전부 완료!</div>
+
+<script>
+const GUIDE = {
+  "id": "claudex-setup-2026-07-13",
+  "title": "claudex — Claude Code에서 GPT-5.6 Sol 쓰기",
+  "intro": "CLIProxyAPI로 ChatGPT 구독을 감싸서, Claude Code 하네스는 그대로 두고 두뇌만 GPT-5.6 Sol로 교체합니다. macOS 기준 약 10분.",
+  "sections": [
+    {
+      "title": "① 준비 — 구독 확인",
+      "why": "GPT-5.6 Sol은 유료 티어 전용입니다. 무료 ChatGPT 계정으로 로그인하면 프록시가 노출하는 모델 목록에 sol이 아예 나타나지 않고(terra·luna·gpt-5.5만 보임), 목록에 있는 모델을 호출해도 첫 요청부터 usage_limit_reached가 떨어집니다. 실제로 무료 계정으로 시도했다가 확인한 사실입니다.",
+      "steps": [
+        {
+          "text": "ChatGPT Plus 또는 Pro 구독이 있는지 확인한다. 없으면 먼저 결제한다.",
+          "links": [
+            {
+              "label": "ChatGPT 요금제",
+              "url": "https://chatgpt.com/#pricing"
+            }
+          ],
+          "detail": "메인 계정을 쓸지 보조 계정을 쓸지 여기서 정하세요. 이 방식은 OpenAI ToS 회색지대라, 차단 리스크를 감안하면 보조 계정이 안전합니다.",
+          "verify": "chatgpt.com 설정에서 플랜이 Plus 또는 Pro로 보인다"
+        }
+      ]
+    },
+    {
+      "title": "② 프록시 설치",
+      "why": "CLIProxyAPI는 ChatGPT/Codex의 OAuth 인증을 감싸서, 로컬에 Anthropic 호환 HTTP 엔드포인트(기본 8317 포트)로 다시 노출해주는 프록시입니다. Claude Code는 상대가 Anthropic인지 모른 채 이 프록시와 대화하게 됩니다.",
+      "steps": [
+        {
+          "text": "Homebrew로 CLIProxyAPI를 설치한다.",
+          "copies": [
+            {
+              "label": "설치",
+              "value": "brew install cliproxyapi"
+            }
+          ],
+          "verify": "brew list cliproxyapi 가 파일 목록을 출력한다"
+        }
+      ]
+    },
+    {
+      "title": "③ 설정 잠그기 (보안)",
+      "why": "기본 설정은 host가 빈 문자열이라 모든 네트워크 인터페이스에 열리고, API 키는 your-api-key-1 같은 플레이스홀더입니다. 그대로 두면 같은 네트워크의 누구나 당신의 ChatGPT 구독으로 GPT를 호출할 수 있습니다. 반드시 로컬로 묶으세요.",
+      "steps": [
+        {
+          "text": "설정 파일을 연다.",
+          "copies": [
+            {
+              "label": "설정 파일 열기",
+              "value": "open -e $(brew --prefix)/etc/cliproxyapi.conf"
+            }
+          ]
+        },
+        {
+          "text": "host를 127.0.0.1로 바꾸고, api-keys를 아무 로컬 전용 값 하나로 교체한 뒤 저장한다.",
+          "copies": [
+            {
+              "label": "host 줄",
+              "value": "host: \"127.0.0.1\""
+            },
+            {
+              "label": "api-keys 블록",
+              "value": "api-keys:\n  - \"sk-claudex-local\""
+            }
+          ],
+          "detail": "api-keys 값은 로컬에서만 쓰이는 더미이므로 아무 문자열이나 괜찮습니다. 다만 다음 단계의 claudex 파일에 적는 값과 반드시 똑같아야 합니다.\n기존 3줄짜리 플레이스홀더 키(your-api-key-1~3)는 지우고 한 줄만 남기세요.",
+          "verify": "파일 상단이 host: \"127.0.0.1\" 이고, api-keys 아래에 본인이 정한 키 한 줄만 있다"
+        }
+      ]
+    },
+    {
+      "title": "④ ChatGPT 계정 연결 (OAuth)",
+      "why": "프록시가 당신 대신 GPT를 호출하려면 ChatGPT 계정 토큰이 필요합니다. 브라우저 OAuth로 한 번만 로그인하면 토큰이 로컬(~/.cli-proxy-api/)에 저장되고 이후 자동 갱신됩니다. 이 단계는 로그인이라 사람이 직접 해야 합니다.",
+      "steps": [
+        {
+          "text": "터미널에서 로그인 명령을 실행하면 브라우저가 열린다. 구독한 계정으로 로그인한다.",
+          "copies": [
+            {
+              "label": "OAuth 로그인",
+              "value": "$(brew --prefix)/opt/cliproxyapi/bin/cliproxyapi -codex-login"
+            }
+          ],
+          "detail": "브라우저가 자동으로 안 열리면 터미널에 찍힌 URL을 직접 여세요. 콜백은 localhost:1455로 돌아옵니다.",
+          "verify": "터미널에 \"Codex authentication successful!\"이 뜨고, 저장 경로가 ~/.cli-proxy-api/codex-<이메일>-plus.json 처럼 -plus 또는 -pro 로 끝난다"
+        },
+        {
+          "text": "저장된 파일명이 -free 로 끝나면 무료 계정으로 붙은 것이다. 그 파일을 지우고 유료 계정으로 다시 로그인한다.",
+          "copies": [
+            {
+              "label": "무료 자격증명 삭제",
+              "value": "rm ~/.cli-proxy-api/codex-*-free.json"
+            }
+          ],
+          "detail": "무료 자격증명을 남겨두면 프록시가 라운드로빈으로 그쪽에 요청을 흘려서 usage_limit_reached 가 간헐적으로 튑니다.",
+          "verify": "ls ~/.cli-proxy-api/*.json 에 -free 파일이 없다"
+        }
+      ]
+    },
+    {
+      "title": "⑤ claudex 명령 만들기",
+      "why": "트윗으로 도는 alias를 그대로 쓰면 두 가지가 깨집니다. 첫째, 그 alias에는 ANTHROPIC_BASE_URL이 빠져 있어 별도 export가 전제되는데 전역 export하면 평소 claude까지 전부 프록시를 탑니다. 둘째, --model 플래그는 ~/.claude/settings.json에 눌러앉아서 평소 claude까지 GPT로 바꿔버립니다(실제로 당해서 확인). 그래서 alias 대신 함수로 만들고, 모델은 환경변수로 지정합니다.",
+      "steps": [
+        {
+          "text": "zsh 함수 파일을 만든다. (파일 내용은 repo의 claudex.zsh를 복사)",
+          "copies": [
+            {
+              "label": "파일 열기",
+              "value": "mkdir -p ~/.config/zsh/cli && open -e ~/.config/zsh/cli/claudex.zsh"
+            }
+          ],
+          "detail": "이 디렉토리를 자동 로드하지 않는 환경이라면, ~/.zshrc 맨 아래에 이 한 줄을 넣으세요:\nfor _f in ${ZDOTDIR:-$HOME/.config/zsh}/cli/*.zsh(N); do source \"$_f\"; done; unset _f\n\n핵심은 --model 플래그를 쓰지 않고 ANTHROPIC_DEFAULT_OPUS_MODEL / SONNET_MODEL 환경변수로 모델을 물리는 것입니다. 환경변수는 그 프로세스에서만 살고 설정 파일에 저장되지 않습니다."
+        },
+        {
+          "text": "셸을 다시 읽는다.",
+          "copies": [
+            {
+              "label": "리로드",
+              "value": "source ~/.zshrc"
+            }
+          ],
+          "verify": "claudex -h 를 치면 사용법이 출력된다"
+        }
+      ]
+    },
+    {
+      "title": "⑥ 검증",
+      "why": "설치·인증·라우팅 세 계층 중 어디가 틀려도 증상은 비슷하게 나타납니다. 모델 목록과 실제 호출을 각각 확인해야 어디서 막혔는지 알 수 있습니다.",
+      "steps": [
+        {
+          "text": "프록시가 노출하는 모델 목록에 gpt-5.6-sol 이 있는지 확인한다.",
+          "copies": [
+            {
+              "label": "모델 목록",
+              "value": "curl -s http://127.0.0.1:8317/v1/models -H \"Authorization: Bearer sk-claudex-local\" | jq -r '.data[].id'"
+            }
+          ],
+          "detail": "프록시가 안 떠 있으면 연결 거부가 납니다. claudex 를 한 번 실행하면 자동으로 기동합니다.\n목록에 sol이 없고 terra·luna만 보이면 무료 계정으로 붙은 것입니다 — ④번으로 돌아가세요."
+        },
+        {
+          "text": "claudex 를 실행해 모델을 물어본다.",
+          "copies": [
+            {
+              "label": "동작 확인",
+              "value": "claudex -p \"State your exact model name.\""
+            }
+          ],
+          "verify": "gpt-5.6-sol 이라고 답한다"
+        },
+        {
+          "text": "평소 claude 가 여전히 Claude 모델로 뜨는지 확인한다.",
+          "copies": [
+            {
+              "label": "오염 확인",
+              "value": "claude -p \"State your model name.\" ; grep '\"model\"' ~/.claude/settings.json || echo CLEAN"
+            }
+          ],
+          "detail": "만약 claude 가 \"선택된 모델에 접근할 수 없다\"며 실패하면, settings.json에 gpt 모델이 저장된 것입니다. 이 한 줄로 복구하세요:\nsed -i '' '/\"model\": \"gpt-5.6-sol\",/d' ~/.claude/settings.json",
+          "verify": "claude 는 Claude 모델로 답하고, grep 결과가 CLEAN 이다"
+        }
+      ]
+    },
+    {
+      "title": "⑦ 쓰기 전에 알아둘 것",
+      "why": "실측으로 확인한 내용입니다. 배관 자체는 온전하지만, 하네스와 모델이 원래 짝이 아니라서 생기는 손실이 있습니다.",
+      "steps": [
+        {
+          "text": "잘 되는 것: 스킬·훅·CLAUDE.md·서브에이전트·이미지 입력·웹검색이 전부 평소대로 동작한다.",
+          "detail": "대화 기록도 평소와 똑같이 Claude Code 세션으로 저장됩니다. 하네스는 그대로이고 모델만 바뀐 것이라, 스킬과 커스텀 설정을 전부 그대로 씁니다.\n프롬프트 캐시도 정상 작동합니다(측정: 입력 28,470 토큰 중 27,136이 캐시 히트, 95%).\n프록시 홉으로 인한 레이턴시 손해도 사실상 없습니다(3.8초 vs Opus 4.2초)."
+        },
+        {
+          "text": "안 되는 것: claude.ai 커넥터(Canva·Gmail·Slack·Drive)가 전부 비활성이다.",
+          "detail": "인증 토큰이 프록시 것으로 바뀌면서 claude.ai 로그인보다 우선하기 때문입니다. 실행할 때마다 경고가 뜹니다. 커넥터가 필요한 작업은 평소 claude 로 하세요."
+        },
+        {
+          "text": "깎이는 것: 툴 검색(ToolSearch)이 꺼지고 병렬 툴 호출이 3개로 제한된다.",
+          "detail": "claudex의 ENABLE_TOOL_SEARCH=false, CLAUDE_CODE_MAX_TOOL_USE_CONCURRENCY=3 때문입니다. GPT가 이 둘을 안정적으로 다루지 못해서 끈 것으로, 트윗 원본 설정을 따른 것입니다.\n실질 영향: MCP 툴이 많을 때 필요한 것만 골라 부르는 최적화가 사라지고, 파일 여러 개를 한꺼번에 읽는 작업이 평소보다 느립니다.\n원하면 claudex.zsh 에서 이 두 줄을 빼고 실험해볼 수 있습니다."
+        },
+        {
+          "text": "리스크: ChatGPT 구독 쿼터를 태우고, ToS 회색지대라 막힐 수 있다.",
+          "detail": "사용량은 Claude 구독이 아니라 ChatGPT 쿼터에서 나갑니다. Claude Code로 에이전트 작업을 돌리면 토큰을 아주 빨리 태웁니다.\nOAuth 자체는 공식 경로지만 비-OpenAI 프론트엔드로 요청을 흘리는 건 명시적으로 허용된 게 아닙니다. 원 트윗 작성자도 \"차단되면 리셋해주겠다\"고 할 만큼 막힐 여지를 인정합니다.\n/cost 가 보여주는 금액은 Anthropic 요금표로 계산한 추정치라 실제 청구(구독 정액)와 무관합니다.",
+          "verify": "위 네 가지를 읽었고, 주력 환경이 아니라 실험용으로 쓸지 판단했다"
+        }
+      ]
+    }
+  ]
+};
+
+const KEY = 'step-guide.' + GUIDE.id;
+let state = JSON.parse(localStorage.getItem(KEY) || '{}');
+function save() { localStorage.setItem(KEY, JSON.stringify(state)); }
+
+document.getElementById('intro').textContent = GUIDE.intro || '';
+
+const main = document.getElementById('main');
+let stepIdx = 0;
+const stepEls = [];
+
+GUIDE.sections.forEach((sec, si) => {
+  const section = document.createElement('section');
+  const head = document.createElement('div');
+  head.className = 'section-head';
+  head.innerHTML = `<h2>${sec.title}</h2><span class="section-count" data-sec="${si}"></span>`;
+  section.appendChild(head);
+
+  if (sec.why) {
+    const d = document.createElement('details');
+    d.className = 'section-why';
+    d.innerHTML = `<summary>왜 필요한가?</summary><p>${sec.why}</p>`;
+    section.appendChild(d);
+  }
+
+  sec.steps.forEach(st => {
+    const idx = stepIdx++;
+    const el = document.createElement('div');
+    el.className = 'step';
+    el.dataset.idx = idx;
+    el.dataset.sec = si;
+
+    let html = `<button class="checkbox" onclick="toggle(${idx})">✓</button><div class="step-body">`;
+    html += `<div class="step-text">${st.text}</div>`;
+
+    const rows = [];
+    (st.links || []).forEach(l => rows.push(
+      `<a class="link-btn" href="${l.url}" target="_blank" rel="noopener">🔗 ${l.label}</a>`));
+    (st.copies || []).forEach(c => rows.push(
+      `<button class="copy-btn" onclick="copyVal(this)" data-val="${encodeURIComponent(c.value)}">` +
+      `📋 ${c.label}: <span class="val">${c.value}</span></button>`));
+    if (rows.length) html += `<div class="step-row">${rows.join('')}</div>`;
+
+    if (st.detail) html += `<details class="step-detail"><summary>자세히 / 함정</summary><div>${st.detail}</div></details>`;
+    if (st.verify) html += `<div class="verify">${st.verify}</div>`;
+    html += `</div>`;
+    el.innerHTML = html;
+    section.appendChild(el);
+    stepEls.push(el);
+  });
+  main.appendChild(section);
+});
+
+function toggle(i) {
+  state[i] = !state[i];
+  save();
+  render();
+}
+function resetAll() {
+  if (!confirm('체크를 전부 초기화할까요?')) return;
+  state = {}; save(); render();
+}
+function copyVal(btn) {
+  const v = decodeURIComponent(btn.dataset.val);
+  navigator.clipboard.writeText(v).then(() => {
+    btn.classList.add('copied');
+    setTimeout(() => btn.classList.remove('copied'), 1200);
+  });
+}
+function render() {
+  let done = 0;
+  const secDone = {}, secTotal = {};
+  stepEls.forEach(el => {
+    const i = +el.dataset.idx, s = +el.dataset.sec;
+    const d = !!state[i];
+    el.classList.toggle('done', d);
+    if (d) done++;
+    secTotal[s] = (secTotal[s] || 0) + 1;
+    secDone[s] = (secDone[s] || 0) + (d ? 1 : 0);
+  });
+  const total = stepEls.length;
+  document.getElementById('bar').style.transform = 'scaleX(' + (total ? done / total : 0) + ')';
+  document.getElementById('count').textContent = `${done} / ${total} 완료`;
+  document.querySelectorAll('.section-count').forEach(el => {
+    const s = +el.dataset.sec;
+    el.textContent = `${secDone[s] || 0}/${secTotal[s] || 0}`;
+  });
+  document.getElementById('allDone').classList.toggle('show', total > 0 && done === total);
+}
+render();
+</script>
+</body>
+</html>
