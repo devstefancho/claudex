@@ -40,8 +40,12 @@ brew install cliproxyapi
 host: "127.0.0.1"        # 기본값 "" → 전체 인터페이스 개방
 
 api-keys:
-  - "sk-claudex-local"   # 로컬 더미. 아무 값이나 되지만 claudex.zsh 의 token 과 같아야 한다
+  - "…"                  # openssl rand -hex 24 로 직접 생성한 값 하나만
 ```
+
+키는 로컬 전용이지만 **남들이 아는 고정값을 쓰지 마라.** 브라우저로 방문한 웹페이지도 `127.0.0.1`로 요청을 보낼 수 있어서, 키가 공개된 값이면 아무 사이트나 당신 구독을 태울 수 있다. `claudex.zsh`가 이 파일에서 키를 읽어 쓰므로 같은 값을 다른 곳에 또 적을 필요는 없다.
+
+이 단계를 빠뜨려도 사고로 이어지지는 않는다. `claudex`는 실행할 때마다 이 파일을 검사해서, 로컬로 묶여 있지 않거나 플레이스홀더 키가 남아 있으면 **프록시를 띄우지 않고** 무엇을 고쳐야 하는지 알려준다.
 
 ### 3. ChatGPT 계정 연결
 
@@ -71,7 +75,8 @@ for _f in ${ZDOTDIR:-$HOME/.config/zsh}/cli/*.zsh(N); do source "$_f"; done; uns
 
 ```bash
 # 모델 목록에 gpt-5.6-sol 이 있어야 한다 (없고 terra·luna만 보이면 무료 계정이다)
-curl -s http://127.0.0.1:8317/v1/models -H "Authorization: Bearer sk-claudex-local" | jq -r '.data[].id'
+KEY=$(awk '/^api-keys:/{f=1;next} f&&/^[[:space:]]*-/{sub(/^[[:space:]]*-[[:space:]]*/,""); gsub(/^"|"$/,""); print; exit}' $(brew --prefix)/etc/cliproxyapi.conf)
+curl -s http://127.0.0.1:8317/v1/models -H "Authorization: Bearer $KEY" | jq -r '.data[].id'
 
 # 실제 동작
 claudex -p "State your exact model name."     # → gpt-5.6-sol

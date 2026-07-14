@@ -23,11 +23,21 @@ brew install cliproxyapi
 `$(brew --prefix)/etc/cliproxyapi.conf`를 편집한다.
 
 - `host: ""` → `host: "127.0.0.1"`
-- `api-keys:` 아래 플레이스홀더 3줄(`your-api-key-1~3`)을 지우고 한 줄만 남긴다: `- "sk-claudex-local"`
+- `api-keys:` 아래 플레이스홀더 3줄(`your-api-key-1~3`)을 지우고, `openssl rand -hex 24`로 새로 생성한 값 한 줄만 남긴다
 
 **이 단계를 건너뛰지 마라.** 기본값은 모든 네트워크 인터페이스에 열려 있고 키가 플레이스홀더라, 같은 네트워크의 누구나 사용자의 ChatGPT 구독으로 GPT를 호출할 수 있다.
 
-키를 다른 값으로 쓰려면 4단계의 `claudex.zsh` 안 `token=` 값도 똑같이 맞춰야 한다.
+**키는 반드시 새로 생성하라.** 문서에 적힌 고정값을 재사용하면 안 된다 — 브라우저로 방문한 웹페이지도 `127.0.0.1`로 요청을 보낼 수 있어서, 키가 공개된 값이면 임의의 사이트가 사용자 구독을 태울 수 있다. `claudex.zsh`가 이 파일에서 키를 읽으므로 다른 곳에 같은 값을 또 적을 필요는 없다.
+
+**게이트**: 아래 두 검사가 각각 통과해야 한다. 키 값 자체는 출력하지 마라.
+
+```bash
+conf=$(brew --prefix)/etc/cliproxyapi.conf
+grep -qE '^host:[[:space:]]*"127\.0\.0\.1"' $conf && echo "host OK"      # 로컬로 묶임
+grep -q 'your-api-key' $conf && echo "FAIL: 플레이스홀더 잔존" || echo "keys OK"
+```
+
+검사가 실패하면 `claudex`가 프록시 기동을 거부하므로 다음 단계로 넘어가도 소용없다.
 
 ### 3. OAuth 로그인 — **사람 게이트**
 
@@ -58,8 +68,9 @@ for _f in ${ZDOTDIR:-$HOME/.config/zsh}/cli/*.zsh(N); do source "$_f"; done; uns
 세 가지를 각각 확인하고 결과를 사용자에게 보고하라. 추측하지 말고 실제로 실행하라.
 
 ```bash
-# (a) 모델 목록에 gpt-5.6-sol 이 있는가
-curl -s http://127.0.0.1:8317/v1/models -H "Authorization: Bearer sk-claudex-local" | jq -r '.data[].id'
+# (a) 모델 목록에 gpt-5.6-sol 이 있는가 (키는 설정 파일에서 읽는다 — 값을 출력하지 마라)
+KEY=$(awk '/^api-keys:/{f=1;next} f&&/^[[:space:]]*-/{sub(/^[[:space:]]*-[[:space:]]*/,""); gsub(/^"|"$/,""); print; exit}' $(brew --prefix)/etc/cliproxyapi.conf)
+curl -s http://127.0.0.1:8317/v1/models -H "Authorization: Bearer $KEY" | jq -r '.data[].id'
 
 # (b) 실제로 GPT로 응답하는가
 claudex -p "State your exact model name."
@@ -95,6 +106,8 @@ sed -i '' '/"model": "gpt-5.6-sol",/d' ~/.claude/settings.json
 `~/.claude/`가 권한으로 막혀 편집이 안 되면 사용자에게 이 명령을 직접 실행해달라고 요청하라.
 
 **`ANTHROPIC_BASE_URL`을 전역에 export 하지 마라.** 평소 `claude`까지 전부 프록시를 타게 된다. 반드시 `claudex` 함수 안에서만 설정한다.
+
+**생성한 API 키를 출력하거나 커밋하지 마라.** 로컬 전용 값이지만 대화 로그나 커밋에 남으면 공개된 값이 되어 2단계의 보호가 무의미해진다. 검증할 때도 위처럼 파일에서 읽어 변수로 넘겨라.
 
 **`brew services start cliproxyapi`는 사용자 승인 없이 실행하지 마라.** launchd에 상시 데몬을 심는 행위다. `claudex.zsh`는 프록시가 없으면 알아서 백그라운드로 띄우므로 보통 필요 없다.
 
