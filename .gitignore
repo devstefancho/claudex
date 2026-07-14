@@ -1,0 +1,17 @@
+# 자격증명 — 커밋되면 ChatGPT 계정이 그대로 넘어간다.
+# 세팅하다가 이 디렉토리로 복사해 두기 쉬운 파일들이다.
+
+# 프록시 설정 (api-keys 가 들어 있다)
+cliproxyapi.conf
+
+# ~/.cli-proxy-api/ 의 OAuth 토큰
+codex-*.json
+.cli-proxy-api/
+
+.env
+.env.*
+
+# 프록시 로그 — 프롬프트·응답 본문이 남을 수 있다
+*.log
+
+.DS_Store
